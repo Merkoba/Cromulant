@@ -54,7 +54,7 @@
               wonderwords
             ];
 
-          postPatch = ''
+            postPatch = ''
               # Remove the invocation of _post_install() at the bottom of the file
               # The function definition is left intact but harmless
               sed -i 's/^_post_install()//g' setup.py
@@ -92,6 +92,27 @@
             };
             doCheck = false;
           };
+
+          runtimeLibs = with pkgs; [
+            qt6.qtbase
+            qt6.qtwayland
+            libxcb-cursor
+            libxcb-util
+            libxcb
+            libx11
+            libxcb-wm
+            libxcb-image
+            libxcb-keysyms
+            libxcb-render-util
+            libxkbcommon
+            libGL
+            pipewire
+            glib
+            zlib
+            fontconfig
+            freetype
+            dbus
+          ];
         in
         {
           default = pkgs.mkShell {
@@ -107,6 +128,15 @@
               mypy
               pyright
             ];
+
+            buildInputs = runtimeLibs;
+
+            shellHook = ''
+              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath runtimeLibs}:$LD_LIBRARY_PATH"
+              export QT_PLUGIN_PATH="${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtwayland}/${pkgs.qt6.qtbase.qtPluginPrefix}"
+              export QT_QPA_PLATFORM_PLUGIN_PATH="${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}/platforms"
+              export QT_QPA_PLATFORM="wayland;xcb"
+            '';
           };
         });
     };
