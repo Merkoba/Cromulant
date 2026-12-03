@@ -23,9 +23,14 @@ from PySide6.QtGui import QShortcut  # type: ignore
 from PySide6.QtGui import QKeySequence
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtGui import QIcon
+from PySide6.QtGui import QColor
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QPaintEvent
+from PySide6.QtGui import QPainter
+from PySide6.QtGui import QPolygonF
 from PySide6.QtCore import Qt  # type: ignore
+from PySide6.QtCore import QPointF
 from PySide6.QtCore import QUrl
 from PySide6.QtCore import Signal
 from PySide6.QtMultimedia import QMediaPlayer  # type: ignore
@@ -61,6 +66,26 @@ class SpecialComboBox(QComboBox):  # type: ignore
         else:
             super().mousePressEvent(e)
 
+    def paintEvent(self, e: QPaintEvent) -> None:
+        super().paintEvent(e)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(Config.alt_text_color))
+        cx = self.width() - 16
+        cy = self.height() / 2.0
+
+        arrow = QPolygonF(
+            [
+                QPointF(cx - 4.5, cy - 2.0),
+                QPointF(cx + 4.5, cy - 2.0),
+                QPointF(cx, cy + 3.0),
+            ]
+        )
+
+        painter.drawPolygon(arrow)
+        painter.end()
+
 
 class FilterLineEdit(QLineEdit):  # type: ignore
     def keyPressEvent(self, e: QKeyEvent) -> None:
@@ -81,7 +106,9 @@ class RestartDialog(QDialog):  # type: ignore
         self.label = QLabel("Size of the population")
         self.main_layout.addWidget(self.label)
 
-        self.size_combo = QComboBox()
+        self.size_combo = SpecialComboBox()
+        self.size_combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.size_combo.setFixedHeight(38)
         self.size_combo.addItems(sizes)
         self.size_combo.setCurrentIndex(defindex)
         self.main_layout.addWidget(self.size_combo)
@@ -89,10 +116,12 @@ class RestartDialog(QDialog):  # type: ignore
         self.button_layout = QHBoxLayout()
 
         self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.cancel_button.clicked.connect(self.reject)
         self.button_layout.addWidget(self.cancel_button)
 
         self.ok_button = QPushButton("OK")
+        self.ok_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.ok_button.clicked.connect(self.accept)
         self.ok_button.setDefault(True)
         self.button_layout.addWidget(self.ok_button)
@@ -192,12 +221,23 @@ class Window:
         QMenu {{
             background-color: {Config.alt_background_color};
             color: {Config.alt_text_color};
-            border: 2px solid {Config.alt_border_color};
+            border: 1px solid {Config.alt_border_color};
+            padding: 4px 0px;
+        }}
+
+        QMenu::item {{
+            padding: 5px 16px;
         }}
 
         QMenu::item:selected {{
             background-color: {Config.alt_hover_background_color};
             color: {Config.alt_hover_text_color};
+        }}
+
+        QMenu::separator {{
+            height: 1px;
+            background: {Config.alt_border_color};
+            margin: 5px 10px;
         }}
 
         QDialog {{
@@ -211,6 +251,28 @@ class Window:
             color: {Config.alt_text_color};
         }}
 
+        QPushButton {{
+            background-color: {Config.alt_background_color};
+            color: {Config.alt_text_color};
+            border: 1px solid {Config.alt_border_color};
+            border-radius: 3px;
+            padding: 4px 10px;
+            outline: none;
+        }}
+
+        QPushButton:hover {{
+            background-color: {Config.alt_hover_background_color};
+            color: {Config.alt_hover_text_color};
+        }}
+
+        QPushButton:pressed {{
+            background-color: {Config.background_color};
+        }}
+
+        QPushButton:focus {{
+            outline: none;
+        }}
+
         QDialog QPushButton {{
             background-color: {Config.alt_background_color};
             color: {Config.alt_text_color};
@@ -222,8 +284,37 @@ class Window:
         }}
 
         QComboBox {{
+            background-color: {Config.alt_background_color};
+            color: {Config.alt_text_color};
+            border: 1px solid {Config.alt_border_color};
+            border-radius: 3px;
+            padding: 4px 28px 4px 12px;
             selection-background-color: {Config.alt_hover_background_color};
             selection-color: {Config.alt_hover_text_color};
+            outline: none;
+        }}
+
+        QComboBox:hover {{
+            background-color: {Config.alt_hover_background_color};
+            color: {Config.alt_hover_text_color};
+        }}
+
+        QComboBox:focus {{
+            outline: none;
+        }}
+
+        QComboBox::drop-down {{
+            subcontrol-origin: padding;
+            subcontrol-position: top right;
+            width: 28px;
+            border: none;
+            background: transparent;
+        }}
+
+        QComboBox::down-arrow {{
+            image: none;
+            width: 0px;
+            height: 0px;
         }}
 
         QComboBox QAbstractItemView {{
@@ -231,6 +322,7 @@ class Window:
             color: {Config.alt_text_color};
             border: 2px solid {Config.alt_border_color};
             padding: 6px;
+            outline: none;
         }}
 
         QScrollBar:vertical {{
@@ -259,6 +351,8 @@ class Window:
             background-color: {Config.input_background_color};
             color: {Config.input_text_color};
             border: 1px solid {Config.input_border_color};
+            border-radius: 3px;
+            padding: 4px 8px;
         }}
 
         QFrame#horizontal_line {{
@@ -287,12 +381,18 @@ class Window:
         root = QWidget()
         container = QHBoxLayout()
 
+        header_height = 38
+
         btn_menu = SpecialButton("Menu")
+        btn_menu.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn_menu.setFixedHeight(header_height)
         btn_menu.setToolTip("The main menu\nMiddle Click: Update")
         btn_menu.clicked.connect(Game.menu)
         btn_menu.middleClicked.connect(Game.force_update)
 
         Window.speed = SpecialComboBox()
+        Window.speed.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        Window.speed.setFixedHeight(header_height)
         tooltip = "The speed of the updates\n"
 
         fast = (Args.fast_seconds or Config.fast_seconds) / 60
@@ -310,12 +410,15 @@ class Window:
         Window.speed.setCurrentIndex(1)
         Window.speed.currentIndexChanged.connect(Game.update_speed)
         Window.speed.middleClicked.connect(Game.slowdown)
+
         Window.top = SpecialButton("Top")
-
+        Window.top.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        Window.top.setFixedHeight(header_height)
         Window.top.setToolTip("Scroll To Top")
-
         Window.top.clicked.connect(Window.to_top)
+
         Window.filter = FilterLineEdit()
+        Window.filter.setFixedHeight(header_height)
         Window.filter.setPlaceholderText("Filter")
         Window.filter.textChanged.connect(Filter.on_text_changed)
 
@@ -426,6 +529,7 @@ class Window:
         root.setContentsMargins(0, 0, 0, 0)
         container = QHBoxLayout()
         Window.info = SpecialButton("---")
+        Window.info.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         Window.info.setToolTip(
             "Click to scroll to the bottom or top\nMiddle Click: Filter Top"
@@ -433,7 +537,7 @@ class Window:
 
         Window.info.clicked.connect(Window.toggle_scroll)
         Window.info.middleClicked.connect(Game.filter_top)
-        Window.info.setMinimumSize(35, 35)
+        Window.info.setFixedHeight(38)
         container.addWidget(Window.info)
         root.setLayout(container)
 

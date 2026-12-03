@@ -666,14 +666,6 @@ class Game:
     @staticmethod
     def menu() -> None:
         menu = QMenu(Window.root.widget())
-
-        style = f"""
-        QMenu::separator {{
-            background-color: {Config.alt_border_color};
-        }}
-        """
-
-        menu.setStyleSheet(style)
         menu.setObjectName("main_menu")
         update = QAction("Update")
         restart = QAction("Restart")

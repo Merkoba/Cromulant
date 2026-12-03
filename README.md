@@ -65,13 +65,12 @@ Install into your profile:
 nix profile install github:madprops/cromulant
 ```
 
-Or enter the development shell (includes Python, PySide6, `ruff`, `mypy`, and `pyright`):
+Or enter the development shell / launch directly from a local clone (includes Python, PySide6, `ruff`, `mypy`, and `pyright`):
 
 ```sh
 git clone https://github.com/madprops/cromulant.git
 cd cromulant
-nix develop
-python -m cromulant.main
+./run_nix.sh
 ```
 
 ### Quick Installation (`pipx` on Linux)
