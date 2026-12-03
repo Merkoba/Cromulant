@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import appdirs  # type: ignore
+import platformdirs
 
 
 class Config:
@@ -75,14 +75,14 @@ class Config:
         Config.program = Config.manifest["program"]
         Config.version = Config.manifest["version"]
 
-        Config.ants_json = Path(appdirs.user_data_dir()) / Config.program / "ants.json"
+        Config.ants_json = Path(platformdirs.user_data_dir()) / Config.program / "ants.json"
 
         if not Config.ants_json.exists():
             Config.ants_json.parent.mkdir(parents=True, exist_ok=True)
             Config.ants_json.write_text("[]")
 
         Config.settings_json = (
-            Path(appdirs.user_config_dir()) / Config.program / "settings.json"
+            Path(platformdirs.user_config_dir()) / Config.program / "settings.json"
         )
 
         if not Config.settings_json.exists():

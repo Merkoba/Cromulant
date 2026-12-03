@@ -23,7 +23,8 @@ def _post_install():
 
 def _copy_icon_file():
     source = Path(f"{program}/img/icon.jpg").expanduser().resolve()
-    destination = Path(f"~/.local/share/icons/{program}.png").expanduser().resolve()
+    destination = Path(f"~/.local/share/icons/{program}.jpg").expanduser().resolve()
+    destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination)
 
 def _create_desktop_file():
@@ -31,15 +32,16 @@ def _create_desktop_file():
 Version=1.0
 Name={title}
 Exec={Path(f"~/.local/bin/{program}").expanduser().resolve()}
-Icon={Path(f"~/.local/share/icons/{program}.png").expanduser().resolve()}
+Icon={Path(f"~/.local/share/icons/{program}.jpg").expanduser().resolve()}
 Terminal=false
 Type=Application
 Categories=Utility;
 """
 
     file_path = Path(f"~/.local/share/applications/{program}.desktop").expanduser().resolve()
+    file_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(file_path, 'w') as f:
+    with open(file_path, "w", encoding="utf-8") as f:
         f.write(content)
 
 with open("requirements.txt") as f:
@@ -51,6 +53,7 @@ package_data[program] = ["**/*.png", "**/*.jpg", "**/*.json", "**/*.mp3", "**/*.
 setup(
     name=title,
     version=version,
+    license="GPL-3.0-or-later OR Commercial",
     install_requires=requirements,
     packages=find_packages(where="."),
     package_dir={"": "."},

@@ -39,12 +39,32 @@ class Filter:
         Filter.debouncer.start()
 
     @staticmethod
+    def on_text_changed(text: str = "") -> None:
+        """Schedule a debounced filter update whenever the filter input changes."""
+        del text
+        Filter.filter()
+
+    @staticmethod
     def do_filter() -> None:
         Filter.debouncer.stop()
         value = Filter.get_value()
 
         for i in range(Window.view.count()):
             item = Window.view.itemAt(i)
+
+            if not item:
+                continue
+
+            widget = item.widget()
+
+            if not widget:
+                continue
+
+            # Empty filter restores all rows including divider/intro messages
+            if not value:
+                widget.show()
+                continue
+
             text = Filter.get_text(item)
             hide = True
 
@@ -53,13 +73,10 @@ class Filter:
                     hide = False
                     break
 
-            widget = item.widget()
-
-            if widget:
-                if hide:
-                    widget.hide()
-                else:
-                    widget.show()
+            if hide:
+                widget.hide()
+            else:
+                widget.show()
 
     @staticmethod
     def get_text(item: QLayoutItem) -> list[str]:

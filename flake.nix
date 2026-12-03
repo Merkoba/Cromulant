@@ -9,24 +9,34 @@
     let
       supportedSystems = ["x86_64-linux" "aarch64-linux"];
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
+      manifest = builtins.fromJSON (builtins.readFile ./cromulant/manifest.json);
+
+      mkWonderwords = pythonPackages:
+        pythonPackages.buildPythonPackage rec {
+          pname = "wonderwords";
+          version = "3.0.1";
+          pyproject = true;
+
+          src = pythonPackages.fetchPypi {
+            inherit pname version;
+            sha256 = "5ee43ab6f13823a857a7c3d58c7b4db6a1350bd3aa5f914ed379ad49042a1c36";
+          };
+
+          build-system = with pythonPackages; [
+            setuptools
+            setuptools-scm
+          ];
+
+          env.SETUPTOOLS_SCM_PRETEND_VERSION = version;
+          doCheck = false;
+        };
     in
     {
       packages = forAllSystems (system:
         let
           pkgs = import nixpkgs {inherit system;};
           pythonPackages = pkgs.python3Packages;
-          manifest = builtins.fromJSON (builtins.readFile ./cromulant/manifest.json);
-
-          wonderwords = pythonPackages.buildPythonPackage rec {
-            pname = "wonderwords";
-            version = "2.2.0";
-            format = "setuptools";
-            src = pythonPackages.fetchPypi {
-              inherit pname version;
-              sha256 = "0b7ec6f591062afc55603bfea71463afbab06794b3064d9f7b04d0ce251a13d0";
-            };
-            doCheck = false;
-          };
+          wonderwords = mkWonderwords pythonPackages;
         in
         {
           default = pythonPackages.buildPythonApplication rec {
@@ -49,7 +59,7 @@
 
             propagatedBuildInputs = with pythonPackages; [
               pyside6
-              appdirs
+              platformdirs
               fonttools
               wonderwords
             ];
@@ -81,17 +91,7 @@
         let
           pkgs = import nixpkgs {inherit system;};
           pythonPackages = pkgs.python3Packages;
-
-          wonderwords = pythonPackages.buildPythonPackage rec {
-            pname = "wonderwords";
-            version = "2.2.0";
-            format = "setuptools";
-            src = pythonPackages.fetchPypi {
-              inherit pname version;
-              sha256 = "0b7ec6f591062afc55603bfea71463afbab06794b3064d9f7b04d0ce251a13d0";
-            };
-            doCheck = false;
-          };
+          wonderwords = mkWonderwords pythonPackages;
 
           runtimeLibs = with pkgs; [
             qt6.qtbase
@@ -120,7 +120,7 @@
               (pythonPackages.python.withPackages (ps: with ps; [
                 gitpython
                 pyside6
-                appdirs
+                platformdirs
                 fonttools
                 wonderwords
               ]))

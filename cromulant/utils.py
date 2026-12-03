@@ -15,6 +15,7 @@ from .config import Config
 class Utils:
     names: ClassVar[list[str]] = []
     countries: ClassVar[list[str]] = []
+    font_chars_cache: ClassVar[dict[str, list[str]]] = {}
     rand_word: RandomWord
     rand_sentence: RandomSentence
     vowels = "aeiou"
@@ -83,28 +84,33 @@ class Utils:
 
     @staticmethod
     def random_color(seed: str) -> tuple[int, int, int]:
-        seed_int = hash(seed)
-        random.seed(seed_int)
+        # Use a local RNG so hashing a seed never mutates global random state
+        rng = random.Random(hash(seed))
 
         h, s, l = (
-            random.random(),
-            0.5 + random.random() / 2.0,
-            0.4 + random.random() / 5.0,
+            rng.random(),
+            0.5 + rng.random() / 2.0,
+            0.4 + rng.random() / 5.0,
         )
 
-        r, g, b = (int(256 * i) for i in colorsys.hls_to_rgb(h, l, s))
+        r, g, b = (min(255, int(256 * i)) for i in colorsys.hls_to_rgb(h, l, s))
         return r, g, b
 
     @staticmethod
     def random_name(ignore: list[str], include: list[str] | None = None) -> str:
-        names = Utils.names
+        # Copy the global pool so per-call additions never mutate Utils.names
+        names = list(Utils.names)
 
         if include:
-            for name in include:
-                if name not in names:
-                    names.append(name)
+            seen = set(names)
 
-        filtered = [name for name in Utils.names if name not in ignore]
+            for name in include:
+                if name not in seen:
+                    names.append(name)
+                    seen.add(name)
+
+        ignore_set = set(ignore)
+        filtered = [name for name in names if name not in ignore_set]
 
         if not filtered:
             return Utils.make_name(ignore)
@@ -117,21 +123,30 @@ class Utils:
 
     @staticmethod
     def random_character(font_path: str, num: int) -> str:
-        font = TTFont(font_path)
-        unicode_map = font.getBestCmap()
+        characters = Utils.font_chars_cache.get(font_path)
 
-        if not unicode_map:
+        if characters is None:
+            # Parse the font once and close it cleanly to avoid leaking file handles
+            with TTFont(font_path) as font:
+                unicode_map = font.getBestCmap()
+
+            if not unicode_map:
+                Utils.font_chars_cache[font_path] = []
+                return ""
+
+            characters = [
+                chr(code_point)
+                for code_point in unicode_map
+                if chr(code_point).isprintable() and not chr(code_point).isspace()
+            ]
+
+            Utils.font_chars_cache[font_path] = characters
+
+        if len(characters) < num:
             return ""
 
-        characters = [chr(code_point) for code_point in unicode_map]
-
-        for _ in range(10):  # Try up to 10 times
-            selected = random.sample(characters, num)
-
-            if all((char.isprintable() and not char.isspace()) for char in selected):
-                return " ".join(selected)
-
-        return ""
+        selected = random.sample(characters, num)
+        return " ".join(selected)
 
     @staticmethod
     def random_emoji(num: int) -> str:
@@ -161,7 +176,12 @@ class Utils:
 
     @staticmethod
     def random_country(ignore: list[str]) -> str:
-        filtered = [country for country in Utils.countries if country not in ignore]
+        ignore_set = set(ignore)
+        filtered = [country for country in Utils.countries if country not in ignore_set]
+
+        if not filtered:
+            return "Somewhere"
+
         return random.choice(filtered)
 
     @staticmethod
@@ -177,15 +197,18 @@ class Utils:
         if not len(opts):
             return ""
 
-        word = Utils.rand_word.word(include_parts_of_speech=opts, word_max_length=8)
+        word = Utils.rand_word.word(include_categories=opts, word_max_length=8)
         return str(word)
 
     @staticmethod
     def random_words(num: int = 1, noun: bool = True, adj: bool = True) -> list[str]:
-        return [Utils.random_word(noun=noun) for _ in range(num)]
+        return [Utils.random_word(noun=noun, adj=adj) for _ in range(num)]
 
     @staticmethod
     def capitalize(word: str) -> str:
+        if not word:
+            return ""
+
         return word[0].upper() + word[1:]
 
     @staticmethod

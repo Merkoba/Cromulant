@@ -36,13 +36,14 @@ class Ant:
         }
 
     def from_dict(self, data: dict[str, Any]) -> None:
-        self.created = data["created"]
-        self.updated = data["updated"]
-        self.name = data["name"]
-        self.status = data["status"]
-        self.method = data["method"]
-        self.hits = data["hits"]
-        self.triumph = data["triumph"]
+        now = Utils.now()
+        self.created = data.get("created", now)
+        self.updated = data.get("updated", now)
+        self.name = str(data.get("name", ""))
+        self.status = str(data.get("status", ""))
+        self.method = str(data.get("method", "hatched"))
+        self.hits = int(data.get("hits", 0))
+        self.triumph = int(data.get("triumph", 0))
 
     def get_name(self) -> str:
         return self.name or "Nameless"
@@ -68,7 +69,10 @@ class Ant:
         return tooltip
 
     def get_counts(self) -> str:
-        return f" ({self.triumph} - {self.hits} = {self.triumph - self.hits})"
+        if Args.score:
+            return f"(Score: {self.get_score()})"
+
+        return f"({self.triumph} - {self.hits} = {self.get_score()})"
 
     def get_status(self) -> str:
         from .game import Method
@@ -108,10 +112,13 @@ class Ants:
     @staticmethod
     def check() -> None:
         if not Ants.ants:
-            Ants.populate(Args.population)
+            # Skip UI emission during startup because Game.fill() renders all ants next
+            Ants.populate(Args.population, show=False)
 
     @staticmethod
-    def hatch(num: int = 1, ignore: list[str] | None = None) -> None:
+    def hatch(
+        num: int = 1, ignore: list[str] | None = None, show: bool = True
+    ) -> None:
         from .game import Game
 
         for _ in range(num):
@@ -119,7 +126,7 @@ class Ants:
             ant.name = Ants.random_name(ignore)
             Ants.ants.append(ant)
 
-            if Settings.verbose:
+            if show and Settings.verbose:
                 Game.update(ant)
 
         Ants.on_change()
@@ -139,6 +146,9 @@ class Ants:
         else:
             ants = Ants.ants
 
+        if not ants:
+            return None
+
         return random.choice(ants)
 
     @staticmethod
@@ -151,24 +161,27 @@ class Ants:
 
     @staticmethod
     def get_next() -> Ant | None:
-        now = Utils.now()
-        ages = [(now - ant.updated) for ant in Ants.ants]
+        if not Ants.ants:
+            return None
 
-        # Normalize ages to create weights
+        now = Utils.now()
+
+        # Clamp ages to >= 0 in case saved timestamps are ahead of the system clock
+        ages = [max(0, now - ant.updated) for ant in Ants.ants]
         total_age = sum(ages)
 
-        if total_age == 0:
-            weights = [1] * len(Ants.ants)  # If all ages are zero, use equal weights
+        if total_age <= 0:
+            weights = [1] * len(Ants.ants)
         else:
-            weights = [
-                int((age / total_age) * 1000) for age in ages
-            ]  # Scale and cast to int
+            weights = ages
 
-        # Perform weighted random selection
         return random.choices(Ants.ants, weights=weights, k=1)[0]
 
     @staticmethod
     def get_current() -> Ant | None:
+        if not Ants.ants:
+            return None
+
         return max(Ants.ants, key=lambda ant: ant.updated)
 
     @staticmethod
@@ -196,14 +209,17 @@ class Ants:
             objs = Storage.get_ants()
 
         for obj in objs:
+            if not isinstance(obj, dict):
+                continue
+
             ant = Ant()
             ant.from_dict(obj)
             Ants.ants.append(ant)
 
     @staticmethod
-    def populate(num: int) -> None:
+    def populate(num: int, show: bool = True) -> None:
         Ants.clear()
-        Ants.hatch(num)
+        Ants.hatch(max(1, num), show=show)
 
     @staticmethod
     def random_name(ignore: list[str] | None = None) -> str:
@@ -227,7 +243,7 @@ class Ants:
 
         for ant in Ants.ants:
             score = ant.get_score()
-            log_factor = 1 + math.log(ant.triumph + 1)
+            log_factor = 1 + math.log(max(0, ant.triumph) + 1)
             weighted_score = score * log_factor
 
             if (not top) or (weighted_score > top_weighted):
@@ -241,9 +257,6 @@ class Ants:
                 elif (score == top_score) and (ant.created < top.created):
                     top = ant
 
-        if not top:
-            return
-
         Ants.top = top
 
     @staticmethod
@@ -251,7 +264,7 @@ class Ants:
         from .game import Game
 
         def split(ant: Ant) -> list[str]:
-            return re.split(r"[ -]", ant.name)
+            return [part for part in re.split(r"[ -]", ant.name) if part]
 
         def remove(words: list[str], ignore: list[str]) -> list[str]:
             return [word for word in words if word.lower() not in ignore]
@@ -260,21 +273,22 @@ class Ants:
             words = remove(words, ["of", "de", "da", "the"])
 
             if len(words) < 2:
+                needed = 2 - len(words)
                 n = random.randint(1, 2)
 
                 if n == 1:
-                    words = Utils.random_words(2 - len(words))
+                    extra = Utils.random_words(needed)
                 else:
-                    words = Utils.make_words(2 - len(words))
+                    extra = Utils.make_words(needed)
 
-                words.extend(words)
+                words.extend(extra)
 
-            return [Utils.capitalize(word) for word in words]
+            return [Utils.capitalize(word) for word in words if word]
 
         if not ant_1:
             ant_1 = Ants.random_ant()
 
-        if not ant_1:
+        if (not ant_1) or (ant_1 not in Ants.ants):
             return False
 
         ant_2 = Ants.random_ant([ant_1])
@@ -341,4 +355,5 @@ class Ants:
         if Settings.verbose:
             Game.update(ant)
 
-        Ants.ants.remove(ant)
+        if ant in Ants.ants:
+            Ants.ants.remove(ant)

@@ -20,6 +20,14 @@ Type: str
 
 ---
 
+### no-names
+
+Don't use name lists and make up all the names
+
+Action: store_false
+
+---
+
 ### ants
 
 Path to a JSON file with ants data. Use this instead of the default one
@@ -303,6 +311,16 @@ Type: float
 ### sim-directory
 
 Where to save simulations
+
+Default: [Empty string]
+
+Type: str
+
+---
+
+### sim-name
+
+Name for the simulation video
 
 Default: [Empty string]
 

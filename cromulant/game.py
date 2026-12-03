@@ -183,13 +183,15 @@ class Game:
 
         while Window.view.count() > Config.max_updates:
             layout_item = Window.view.takeAt(Window.view.count() - 1)
-            widget = layout_item.widget()
 
             if layout_item:
+                widget = layout_item.widget()
+                child_layout = layout_item.layout()
+
                 if widget:
                     widget.deleteLater()
-                elif layout_item.layout():
-                    Window.delete_layout(layout_item.layout())
+                elif child_layout:
+                    Window.delete_layout(child_layout)
 
         Filter.check()
 
@@ -303,7 +305,8 @@ class Game:
 
         opts: list[Opt] = []
 
-        opts.extend(Opts.opts_score())
+        if Settings.score_enabled:
+            opts.extend(Opts.opts_score())
 
         if Settings.travel_enabled:
             opts.extend(Opts.opts_travel())
@@ -314,22 +317,24 @@ class Game:
         if Settings.words_enabled:
             opts.extend(Opts.opts_words())
 
-        if not opts:
-            return
-
+        # Ignore options with non-positive weights so random.choices never raises ValueError
+        opts = [opt for opt in opts if opt.weight > 0]
         values = [opt.value for opt in opts]
         weights = [opt.weight for opt in opts]
 
         if Game.merge_charge < Config.merge_goal:
             Game.merge_charge += 1
 
-        if Settings.merge:
-            only_merge = (len(values) == 1) and (values[0] == Opts.merge.value)
+        if Settings.merge and Opts.merge.weight > 0:
+            only_merge = not values
 
             if (Game.merge_charge >= Config.merge_goal) or only_merge:
                 opt = Opts.merge
                 values.insert(0, opt.value)
                 weights.insert(0, opt.weight)
+
+        if not values:
+            return
 
         value = random.choices(values, weights=weights, k=1)[0]
 
@@ -338,18 +343,16 @@ class Game:
                 Game.merge_charge = 0
                 return
 
+            if not Settings.words_enabled:
+                return
+
             value = Opts.words.value
 
         status = ""
         method = ""
-
         is_score_event = (value == Opts.triumph.value) or (value == Opts.hit.value)
 
         if is_score_event:
-            if not Settings.score_enabled:
-                Game.get_status()
-                return
-
             if value == Opts.triumph.value:
                 ant.triumph += 1
                 method = Opts.triumph.method
@@ -515,6 +518,9 @@ class Game:
                     str(input_framerate),
                     "-i",
                     input_pattern,
+                    # Ensure even dimensions required by libx264 + yuv420p
+                    "-vf",
+                    "pad=ceil(iw/2)*2:ceil(ih/2)*2",
                     "-r",
                     "30",
                     "-c:v",
@@ -525,11 +531,14 @@ class Game:
                 ],
                 check=True,
             )
+
             Utils.print(f"Video saved to {output_file}")
+        except FileNotFoundError:
+            Utils.print("FFmpeg not found. Install ffmpeg to encode simulation videos.")
         except subprocess.CalledProcessError as e:
             Utils.print(f"FFmpeg failed: {e}")
         finally:
-            shutil.rmtree(Game.simulate_dir)
+            shutil.rmtree(Game.simulate_dir, ignore_errors=True)
 
         QApplication.quit()
 
@@ -612,11 +621,15 @@ class Game:
     def perform_restart(size: int) -> None:
         Game.started = False
         Game.timer.stop()
+        Game.stop_animations()
         Game.merge_charge = 0
         Window.clear_view()
         Ants.populate(size)
         Window.to_top()
-        Game.intro()
+
+        if Args.intro:
+            Game.intro()
+
         Game.start_loop()
         Game.started = True
 
@@ -626,17 +639,17 @@ class Game:
 
     @staticmethod
     def image_action(event: QMouseEvent, ant: Ant) -> None:
-        def is_terminated() -> bool:
-            return ant.method == "terminated"
+        def is_inactive() -> bool:
+            return (ant.method == "terminated") or (ant not in Ants.ants)
 
         if event.button() == Qt.MouseButton.LeftButton:
-            if is_terminated():
+            if is_inactive():
                 return
 
             Ants.terminate(ant)
             Game.start_loop()
         elif event.button() == Qt.MouseButton.MiddleButton:
-            if is_terminated():
+            if is_inactive():
                 return
 
             Ants.merge(ant)
@@ -714,7 +727,7 @@ class Game:
         menu.addSeparator()
         menu.addAction(about)
         menu.addAction(close)
-        menu.exec_(QCursor.pos())
+        menu.exec(QCursor.pos())
 
     @staticmethod
     def force_update() -> None:
@@ -758,19 +771,52 @@ class Game:
             Filter.set_value(ant.name)
 
     @staticmethod
+    def stop_animation(animation: QPropertyAnimation) -> None:
+        """Stop an animation safely even if its underlying Qt object was deleted."""
+        try:
+            animation.stop()
+        except RuntimeError:
+            pass
+
+    @staticmethod
+    def stop_animations() -> None:
+        """Stop and clear all in-flight fade animations before clearing widgets."""
+        for animation in list(Game.animations):
+            Game.stop_animation(animation)
+
+        Game.animations.clear()
+
+    @staticmethod
     def add_fade(item: QWidget) -> QPropertyAnimation:
         opacity = QGraphicsOpacityEffect(item)
         item.setGraphicsEffect(opacity)
-        animation = QPropertyAnimation(opacity, QByteArray(b"opacity"))
+        animation = QPropertyAnimation(opacity, QByteArray(b"opacity"), item)
         animation.setDuration(Config.fade_duration)
         animation.setStartValue(0)
         animation.setEndValue(1)
         animation.setEasingCurve(QEasingCurve.Type.InOutQuad)
 
-        def on_finish() -> None:
-            item.setGraphicsEffect(None)  # pyright: ignore
-            Game.animations.remove(animation)
+        def cleanup() -> None:
+            if animation in Game.animations:
+                Game.animations.remove(animation)
 
+        def on_finish() -> None:
+            try:
+                item.setGraphicsEffect(None)  # pyright: ignore
+            except RuntimeError:
+                pass
+
+            cleanup()
+
+        def on_destroyed() -> None:
+            try:
+                animation.stop()
+            except RuntimeError:
+                pass
+
+            cleanup()
+
+        item.destroyed.connect(on_destroyed)
         animation.finished.connect(on_finish)
         Game.animations.append(animation)
         return animation

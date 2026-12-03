@@ -42,7 +42,7 @@ class Args:
     sim_directory: str = ""
     sim_name: str = ""
     font_size: int = 20
-    use_names: int = True
+    use_names: bool = True
 
     @staticmethod
     def prepare() -> None:
@@ -102,6 +102,12 @@ class Args:
 
         for p_item in paths:
             ArgParser.get_value(p_item, path=True)
+
+        if Args.population < 1:
+            Args.population = 1
+
+        if Args.font_size < 1:
+            Args.font_size = Config.font_size
 
     @staticmethod
     def make_argdoc() -> None:

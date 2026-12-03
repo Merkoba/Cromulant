@@ -117,11 +117,11 @@ class Window:
     scroll_area: QScrollArea
     top: QPushButton
     info: QPushButton
-    font: str
-    emoji_font: str
-    mono_font: str
-    player: QMediaPlayer
-    audio: QAudioOutput
+    font: str = ""
+    emoji_font: str = ""
+    mono_font: str = ""
+    player: QMediaPlayer | None = None
+    audio: QAudioOutput | None = None
     filter: QLineEdit
 
     @staticmethod
@@ -164,13 +164,22 @@ class Window:
         mono_font_id = QFontDatabase.addApplicationFont(str(Config.mono_font_path))
 
         if font_id != -1:
-            Window.font = QFontDatabase.applicationFontFamilies(font_id)[0]
+            families = QFontDatabase.applicationFontFamilies(font_id)
+
+            if families:
+                Window.font = families[0]
 
         if emoji_font_id != -1:
-            Window.emoji_font = QFontDatabase.applicationFontFamilies(emoji_font_id)[0]
+            families = QFontDatabase.applicationFontFamilies(emoji_font_id)
+
+            if families:
+                Window.emoji_font = families[0]
 
         if mono_font_id != -1:
-            Window.mono_font = QFontDatabase.applicationFontFamilies(mono_font_id)[0]
+            families = QFontDatabase.applicationFontFamilies(mono_font_id)
+
+            if families:
+                Window.mono_font = families[0]
 
         style = f"""
 
@@ -265,9 +274,9 @@ class Window:
 
         Window.app.setStyleSheet(style)
 
-        if Args.mono:
+        if Args.mono and Window.mono_font:
             Window.app.setFont(Window.mono_font)
-        else:
+        elif Window.font:
             Window.app.setFont(Window.font)
 
     @staticmethod
@@ -308,7 +317,7 @@ class Window:
         Window.top.clicked.connect(Window.to_top)
         Window.filter = FilterLineEdit()
         Window.filter.setPlaceholderText("Filter")
-        Window.filter.keyReleaseEvent = lambda e: Filter.filter(e)
+        Window.filter.textChanged.connect(Filter.on_text_changed)
 
         container.addWidget(btn_menu, 1)
         container.addWidget(Window.speed, 1)
@@ -352,12 +361,17 @@ class Window:
     def delete_layout(layout: QLayout) -> None:
         while layout.count():
             item = layout.takeAt(0)
+
+            if not item:
+                continue
+
             widget = item.widget()
+            child_layout = item.layout()
 
             if widget:
                 widget.deleteLater()
-            elif item.layout():
-                Window.delete_layout(item.layout())
+            elif child_layout:
+                Window.delete_layout(child_layout)
 
         layout.deleteLater()
 
@@ -373,12 +387,17 @@ class Window:
     def clear_view() -> None:
         while Window.view.count():
             item = Window.view.takeAt(0)
+
+            if not item:
+                continue
+
             widget = item.widget()
+            child_layout = item.layout()
 
             if widget:
                 widget.deleteLater()
-            elif item.layout():
-                Window.delete_layout(item.layout())
+            elif child_layout:
+                Window.delete_layout(child_layout)
 
     @staticmethod
     def to_top() -> None:
@@ -425,11 +444,14 @@ class Window:
 
     @staticmethod
     def play_audio(path: str, on_stop: Callable[..., Any] | None = None) -> None:
+        if Window.player:
+            Window.player.stop()
+
         Window.player = QMediaPlayer()
         Window.audio = QAudioOutput()
         Window.player.setAudioOutput(Window.audio)
         Window.player.setSource(QUrl.fromLocalFile(path))
-        Window.audio.setVolume(100)
+        Window.audio.setVolume(1.0)
 
         def handle_state_change(state: int) -> None:
             if state == QMediaPlayer.PlaybackState.StoppedState:
@@ -441,7 +463,8 @@ class Window:
 
     @staticmethod
     def stop_audio() -> None:
-        Window.player.stop()
+        if Window.player:
+            Window.player.stop()
 
     @staticmethod
     def alert(message: str) -> None:
