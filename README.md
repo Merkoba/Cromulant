@@ -133,7 +133,9 @@ cromulant --simulate 120 --sim-delay 0.5 --sim-name demo
    - Both original ants are terminated, the merged ant hatches, and an extra random ant hatches to keep the population constant.
 4. **Top Ant Scoring** — Recalculated on every change. Raw score is `triumph - hits`, weighted by a logarithmic factor so ants with more triumphs outrank ants with the same net balance:
 
-   $$\text{weighted\_score} = (\text{triumph} - \text{hits}) \times \bigl(1 + \ln(\text{triumph} + 1)\bigr)$$
+   ```text
+   weighted_score = (triumph - hits) × (1 + ln(triumph + 1))
+   ```
 
    Ties break by higher raw score, then by oldest creation time.
 
