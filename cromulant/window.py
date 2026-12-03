@@ -24,12 +24,14 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtGui import QIcon
 from PySide6.QtGui import QColor
+from PySide6.QtGui import QCursor
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtGui import QPaintEvent
 from PySide6.QtGui import QPainter
 from PySide6.QtGui import QPolygonF
 from PySide6.QtCore import Qt  # type: ignore
+from PySide6.QtCore import QEvent
 from PySide6.QtCore import QPointF
 from PySide6.QtCore import QUrl
 from PySide6.QtCore import Signal
@@ -144,6 +146,7 @@ class Window:
     view_scene: QGraphicsScene
     speed: QComboBox
     scroll_area: QScrollArea
+    menu_btn: QPushButton
     top: QPushButton
     info: QPushButton
     font: str = ""
@@ -252,8 +255,8 @@ class Window:
         }}
 
         QPushButton {{
-            background-color: {Config.alt_background_color};
-            color: {Config.alt_text_color};
+            background-color: {Config.alt_hover_background_color};
+            color: {Config.alt_hover_text_color};
             border: 1px solid {Config.alt_border_color};
             border-radius: 3px;
             padding: 4px 10px;
@@ -261,12 +264,12 @@ class Window:
         }}
 
         QPushButton:hover {{
-            background-color: {Config.alt_hover_background_color};
-            color: {Config.alt_hover_text_color};
+            background-color: {Config.alt_background_color};
+            color: {Config.alt_text_color};
         }}
 
         QPushButton:pressed {{
-            background-color: {Config.background_color};
+            background-color: {Config.alt_background_color};
         }}
 
         QPushButton:focus {{
@@ -274,18 +277,18 @@ class Window:
         }}
 
         QDialog QPushButton {{
-            background-color: {Config.alt_background_color};
-            color: {Config.alt_text_color};
-        }}
-
-        QDialog QPushButton:hover {{
             background-color: {Config.message_box_button_hover_background_color};
             color: {Config.message_box_button_hover_text_color};
         }}
 
-        QComboBox {{
+        QDialog QPushButton:hover {{
             background-color: {Config.alt_background_color};
             color: {Config.alt_text_color};
+        }}
+
+        QComboBox {{
+            background-color: {Config.alt_hover_background_color};
+            color: {Config.alt_hover_text_color};
             border: 1px solid {Config.alt_border_color};
             border-radius: 3px;
             padding: 4px 28px 4px 12px;
@@ -295,8 +298,8 @@ class Window:
         }}
 
         QComboBox:hover {{
-            background-color: {Config.alt_hover_background_color};
-            color: {Config.alt_hover_text_color};
+            background-color: {Config.alt_background_color};
+            color: {Config.alt_text_color};
         }}
 
         QComboBox:focus {{
@@ -389,6 +392,7 @@ class Window:
         btn_menu.setToolTip("The main menu\nMiddle Click: Update")
         btn_menu.clicked.connect(Game.menu)
         btn_menu.middleClicked.connect(Game.force_update)
+        Window.menu_btn = btn_menu
 
         Window.speed = SpecialComboBox()
         Window.speed.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -579,6 +583,16 @@ class Window:
         msg_box.setWindowTitle("Information")
         msg_box.setStandardButtons(QMessageBox.StandardButton.Ok)
         msg_box.exec()
+
+    @staticmethod
+    def clear_hover(widget: QWidget) -> None:
+        """Reset stale Qt hover state after a modal popup grabs pointer events."""
+        local_pos = widget.mapFromGlobal(QCursor.pos())
+
+        if not widget.rect().contains(local_pos):
+            widget.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+            QApplication.sendEvent(widget, QEvent(QEvent.Type.Leave))
+            widget.update()
 
     @staticmethod
     def setup_keyboard() -> None:

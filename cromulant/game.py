@@ -720,6 +720,7 @@ class Game:
         menu.addAction(about)
         menu.addAction(close)
         menu.exec(QCursor.pos())
+        Window.clear_hover(Window.menu_btn)
 
     @staticmethod
     def force_update() -> None:
