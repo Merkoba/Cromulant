@@ -64,6 +64,20 @@
               wonderwords
             ];
 
+            # Python apps are wrapped by the Python wrapper; merge the Qt
+            # wrapper args into it instead of double-wrapping.
+            dontWrapQtApps = true;
+
+            preFixup = ''
+              makeWrapperArgs+=(
+                "''${qtWrapperArgs[@]}"
+                --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath (with pkgs; [
+                  libxcb-cursor
+                  pipewire
+                ])}"
+              )
+            '';
+
             postPatch = ''
               # Remove the invocation of _post_install() at the bottom of the file
               # The function definition is left intact but harmless
